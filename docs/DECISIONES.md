@@ -28,9 +28,9 @@ Registro breve de decisiones de diseño. Una entrada por decisión.
 
 ## 2026-12-12 — OpenCV sin módulo dnn
 
-- **Decisión:** usar solo `Core` e `Imgproc`; el módulo `dnn` se excluye del APK.
+- **Decisión:** el código usa solo `core`, `imgproc` e `imgcodecs`; las clases Java de `dnn` no se incluyen, así que no se puede invocar desde la app. El código nativo de `dnn` sigue dentro de `libopencv_java4.so` (ver "dnn excluido solo a nivel Java").
 - **Descartado:** empaquetar el SDK de OpenCV completo.
-- **Motivo:** `dnn` es justo la parte de inferencia que no queremos, y quitarlo reduce el tamaño del APK.
+- **Motivo:** `dnn` es justo la parte de inferencia que no queremos.
 
 ## 2026-12-12 — Umbral 0.80 con promedio de 3 frames, gracia de 250 ms y piso 0.75
 
@@ -47,3 +47,39 @@ Registro breve de decisiones de diseño. Una entrada por decisión.
 ## 2026-12-12 — Nombre y paquete
 
 - **Decisión:** la app se llama CamTwin y el paquete es `com.personal.camtwin`.
+
+## 2026-12-12 — dnn excluido solo a nivel Java
+
+- **Decisión:** se quitan las clases Java de `dnn`, pero se mantiene el `libopencv_java4.so` oficial tal cual.
+- **Descartado:** recompilar OpenCV sin `dnn`.
+- **Motivo:** la librería nativa es monolítica; separarla exige recompilar OpenCV entero. Se revisará si el tamaño del APK llega a molestar.
+
+## 2026-12-12 — libc++_shared.so incluido en el módulo
+
+- **Decisión:** `libc++_shared.so` del NDK r27c, el mismo con el que se compiló OpenCV 4.14, va dentro del módulo `opencv`.
+- **Descartado:** obtenerlo del NDK con CMake en cada compilación.
+- **Motivo:** así compilar no requiere tener NDK ni CMake instalados.
+
+## 2026-12-12 — Niveles de SDK
+
+- **Decisión:** `compileSdk` 37.1, `targetSdk` 35, `minSdk` 26.
+- **Descartado:** un `compileSdk` más bajo.
+- **Motivo:** las versiones actuales de las librerías androidx exigen compilar contra 37.1; el `targetSdk` se queda en 35 para no adoptar todavía cambios de comportamiento de versiones más nuevas.
+
+## 2026-12-12 — ACCESS_NETWORK_STATE eliminado del manifiesto
+
+- **Decisión:** `ACCESS_NETWORK_STATE`, que entra con media3 a través de CameraX 1.7, se elimina con `tools:node="remove"`, igual que `INTERNET`.
+- **Descartado:** aceptar el permiso heredado.
+- **Motivo:** la app es offline y el manifiesto final no debe declarar ningún permiso de red.
+
+## 2026-12-12 — Binarios en git sin LFS
+
+- **Decisión:** los `.so` (24 MB como máximo cada uno) se versionan en git normal.
+- **Descartado:** Git LFS.
+- **Motivo:** están por debajo del límite de GitHub y LFS añade cuotas y complejidad.
+
+## 2026-12-12 — Solo ABIs arm64-v8a y armeabi-v7a
+
+- **Decisión:** se empaquetan solo `arm64-v8a` y `armeabi-v7a`.
+- **Descartado:** incluir `x86` y `x86_64`.
+- **Motivo:** la app está pensada para teléfonos reales, que son ARM; las ABIs x86 solo servirían para emuladores y engordan el APK.
