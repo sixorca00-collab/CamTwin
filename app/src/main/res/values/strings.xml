@@ -2,6 +2,17 @@
 <resources>
     <string name="app_name">CamTwin</string>
 
+    <string name="setup_hint_pick">Elige la foto que quieres recrear</string>
+    <string name="setup_hint_draw">Arrastra para marcar un recuadro por persona. Toca uno para seleccionarlo.</string>
+    <string name="setup_pick_photo">Elegir foto</string>
+    <string name="setup_change_photo">Cambiar foto</string>
+    <string name="setup_delete_roi">Borrar recuadro seleccionado</string>
+    <string name="setup_continue">Continuar</string>
+    <string name="setup_sensitivity">Sensibilidad</string>
+    <string name="setup_smoothing">Suavizado</string>
+    <string name="setup_load_error">No se pudo abrir la foto</string>
+    <string name="setup_canvas_description">Foto de referencia con %1$d recuadros</string>
+
     <string name="similarity_low">por debajo del 80 %</string>
     <string name="similarity_stabilizing">estabilizando</string>
     <string name="similarity_counting">contando</string>
