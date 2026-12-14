@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CamTwin</string>
+
+    <string name="similarity_low">por debajo del 80 %</string>
+    <string name="similarity_stabilizing">estabilizando</string>
+    <string name="similarity_counting">contando</string>
+    <string name="similarity_description">Similitud %1$d %%, %2$s</string>
+    <string name="countdown_description">Foto en %1$d</string>
 </resources>
