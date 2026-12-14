@@ -83,3 +83,33 @@ Registro breve de decisiones de diseño. Una entrada por decisión.
 - **Decisión:** se empaquetan solo `arm64-v8a` y `armeabi-v7a`.
 - **Descartado:** incluir `x86` y `x86_64`.
 - **Motivo:** la app está pensada para teléfonos reales, que son ARM; las ABIs x86 solo servirían para emuladores y engordan el APK.
+
+## 2026-12-14 — IoU calculado en Kotlin
+
+- **Decisión:** el IoU se calcula recorriendo en Kotlin las dos máscaras de 64x64 como `ByteArray`.
+- **Descartado:** `Core.bitwise_and` / `bitwise_or` / `countNonZero` como en la spec.
+- **Motivo:** da el mismo resultado, se prueba en la JVM sin cargar OpenCV y la silueta de referencia no necesita un `Mat` vivo durante toda la sesión.
+
+## 2026-12-14 — Máscara comparada: contorno dominante relleno
+
+- **Decisión:** la máscara que se normaliza a 64x64 es el contorno dominante dibujado relleno, no la imagen binaria completa.
+- **Descartado:** recortar la binaria tal cual.
+- **Motivo:** la binaria arrastra ruido y manchas del fondo dentro del recuadro; el contorno relleno es solo la persona.
+
+## 2026-12-14 — El tiempo en gracia no cuenta
+
+- **Decisión:** mientras dura la gracia de 250 ms el temporizador no avanza; al recuperar la pose sigue desde donde estaba.
+- **Descartado:** seguir descontando durante la gracia.
+- **Motivo:** si no, la foto podría dispararse justo mientras el sujeto está fuera de pose.
+
+## 2026-12-14 — FIRED hasta reset()
+
+- **Decisión:** tras el disparo la máquina se queda en `FIRED` e ignora cuadros hasta que se llama a `reset()`.
+- **Descartado:** rearmar sola al disparar.
+- **Motivo:** con la pose mantenida volvería a contar y dispararía fotos en ráfaga.
+
+## 2026-12-14 — Porcentaje truncado hacia abajo
+
+- **Decisión:** el porcentaje que se muestra por recuadro se trunca, no se redondea.
+- **Descartado:** redondear.
+- **Motivo:** con 0.796 se vería 80 % en rojo; truncado se ve 79 % y cuadra con el color.
