@@ -7,9 +7,19 @@ import org.opencv.core.MatOfPoint
 import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
+import kotlin.math.abs
 
 // threshold null = Otsu; closeKernel = lado del kernel de cierre en px
-data class SilhouetteParams(val threshold: Double? = null, val closeKernel: Int = 5)
+data class SilhouetteParams(val threshold: Double? = null, val closeKernel: Int = 5) {
+    companion object {
+        // Sliders [0,1]: sensibilidad 0.5 = Otsu, resto umbral manual lineal; suavizado 0.5 = kernel 5
+        fun fromSliders(sensitivity: Float, smoothing: Float): SilhouetteParams {
+            val s = sensitivity.coerceIn(0f, 1f)
+            val k = 1 + 2 * Math.round(smoothing.coerceIn(0f, 1f) * 4)
+            return SilhouetteParams(if (abs(s - 0.5f) < 0.05f) null else s * 255.0, k)
+        }
+    }
+}
 
 // mask: 64x64 (0/255); centroide normalizado al ROI; outline: x,y intercalados normalizados al frame
 class Silhouette(
