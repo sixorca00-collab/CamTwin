@@ -7,9 +7,19 @@ import org.opencv.core.MatOfPoint
 import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
+import kotlin.math.abs
 
 // threshold null = Otsu; closeKernel = lado del kernel de cierre en px
-data class SilhouetteParams(val threshold: Double? = null, val closeKernel: Int = 5)
+data class SilhouetteParams(val threshold: Double? = null, val closeKernel: Int = 5) {
+    companion object {
+        // Sliders [0,1]: sensibilidad 0.5 = Otsu, resto umbral manual lineal; suavizado 0.5 = kernel 5
+        fun fromSliders(sensitivity: Float, smoothing: Float): SilhouetteParams {
+            val s = sensitivity.coerceIn(0f, 1f)
+            val k = 1 + 2 * Math.round(smoothing.coerceIn(0f, 1f) * 4)
+            return SilhouetteParams(if (abs(s - 0.5f) < 0.05f) null else s * 255.0, k)
+        }
+    }
+}
 
 // mask: 64x64 (0/255); centroide normalizado al ROI; outline: x,y intercalados normalizados al frame
 class Silhouette(
@@ -30,6 +40,16 @@ object SilhouetteExtractor {
     // Devuelve un Mat nuevo (rotado, espejado y a 320 px de ancho) que el llamador debe liberar
     fun prepare(rgba: Mat, rotationDegrees: Int, mirror: Boolean): Mat {
         val out = Mat()
+        try {
+            transform(rgba, out, rotationDegrees, mirror)
+        } catch (e: Throwable) {
+            out.release()
+            throw e
+        }
+        return out
+    }
+
+    private fun transform(rgba: Mat, out: Mat, rotationDegrees: Int, mirror: Boolean) {
         when (rotationDegrees) {
             90 -> Core.rotate(rgba, out, Core.ROTATE_90_CLOCKWISE)
             180 -> Core.rotate(rgba, out, Core.ROTATE_180)
@@ -41,7 +61,17 @@ object SilhouetteExtractor {
             val h = Math.round(out.rows().toDouble() * BASE_WIDTH / out.cols()).toDouble()
             Imgproc.resize(out, out, Size(BASE_WIDTH.toDouble(), h), 0.0, 0.0, Imgproc.INTER_AREA)
         }
-        return out
+    }
+
+    // Polaridad automática: si más de la mitad del marco de 1 px es primer plano, el sujeto es el claro
+    fun borderIsForeground(binary: ByteArray, width: Int, height: Int): Boolean {
+        require(binary.size == width * height)
+        if (width < 2 || height < 2) return false
+        var on = 0
+        fun at(x: Int, y: Int) { if (binary[y * width + x] != 0.toByte()) on++ }
+        for (x in 0 until width) { at(x, 0); at(x, height - 1) }
+        for (y in 1 until height - 1) { at(0, y); at(width - 1, y) }
+        return on * 2 > 2 * (width + height) - 4
     }
 
     // frame y background deben venir de prepare(); null si no hay contorno > 10 % del ROI
@@ -73,6 +103,9 @@ object SilhouetteExtractor {
             } else {
                 // Umbral de Otsu o manual, sujeto oscuro sobre fondo claro
                 Imgproc.threshold(blurred, binary, thresh, 255.0, Imgproc.THRESH_BINARY_INV or otsu)
+                val pixels = ByteArray(rect.width * rect.height)
+                binary.get(0, 0, pixels)
+                if (borderIsForeground(pixels, rect.width, rect.height)) Core.bitwise_not(binary, binary)
             }
 
             // Cierre morfológico para rellenar huecos

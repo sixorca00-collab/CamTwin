@@ -38,12 +38,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.personal.camtwin.R
+import com.personal.camtwin.capture.RoiColor
 import com.personal.camtwin.ui.theme.CamTwinTheme
 import com.personal.camtwin.ui.theme.SimilarityCounting
 import com.personal.camtwin.ui.theme.SimilarityLow
 import com.personal.camtwin.ui.theme.SimilarityStabilizing
-
-enum class SimilarityState { Low, Stabilizing, Counting }
 
 @Composable
 fun BubbleButton(
@@ -67,24 +66,19 @@ fun BubbleButton(
 }
 
 @Composable
-fun SimilarityBubble(percent: Int, state: SimilarityState, modifier: Modifier = Modifier) {
-    val target = when (state) {
-        SimilarityState.Low -> SimilarityLow
-        SimilarityState.Stabilizing -> SimilarityStabilizing
-        SimilarityState.Counting -> SimilarityCounting
-    }
-    val color by animateColorAsState(target, tween(200), label = "similarityColor")
+fun SimilarityBubble(percent: Int, state: RoiColor, modifier: Modifier = Modifier) {
+    val color by animateColorAsState(state.toColor(), tween(200), label = "similarityColor")
     // Glifo por estado para no depender solo del color
     val glyph = when (state) {
-        SimilarityState.Low -> "✕"
-        SimilarityState.Stabilizing -> "…"
-        SimilarityState.Counting -> "✓"
+        RoiColor.RED -> "✕"
+        RoiColor.YELLOW -> "…"
+        RoiColor.GREEN -> "✓"
     }
     val stateLabel = stringResource(
         when (state) {
-            SimilarityState.Low -> R.string.similarity_low
-            SimilarityState.Stabilizing -> R.string.similarity_stabilizing
-            SimilarityState.Counting -> R.string.similarity_counting
+            RoiColor.RED -> R.string.similarity_low
+            RoiColor.YELLOW -> R.string.similarity_stabilizing
+            RoiColor.GREEN -> R.string.similarity_counting
         }
     )
     val description = stringResource(R.string.similarity_description, percent, stateLabel)
@@ -104,6 +98,12 @@ fun SimilarityBubble(percent: Int, state: SimilarityState, modifier: Modifier = 
             Text("$percent %", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         }
     }
+}
+
+fun RoiColor.toColor() = when (this) {
+    RoiColor.RED -> SimilarityLow
+    RoiColor.YELLOW -> SimilarityStabilizing
+    RoiColor.GREEN -> SimilarityCounting
 }
 
 @Composable
@@ -148,9 +148,9 @@ private fun BubblesPreview() {
             BubbleButton(onClick = {}) { Text("Continuar") }
             BubbleButton(onClick = {}, enabled = false) { Text("Continuar") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SimilarityBubble(62, SimilarityState.Low)
-                SimilarityBubble(81, SimilarityState.Stabilizing)
-                SimilarityBubble(88, SimilarityState.Counting)
+                SimilarityBubble(62, RoiColor.RED)
+                SimilarityBubble(81, RoiColor.YELLOW)
+                SimilarityBubble(88, RoiColor.GREEN)
             }
             CountdownBubble(3)
         }

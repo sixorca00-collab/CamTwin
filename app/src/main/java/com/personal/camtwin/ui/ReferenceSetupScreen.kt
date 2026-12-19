@@ -30,12 +30,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderState
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -44,6 +45,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -51,6 +53,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -72,7 +75,13 @@ import androidx.compose.ui.unit.toSize
 import com.personal.camtwin.R
 import com.personal.camtwin.ui.components.BubbleButton
 import com.personal.camtwin.ui.theme.CamTwinTheme
+import com.personal.camtwin.vision.ReferenceSilhouettes
+import com.personal.camtwin.vision.Roi
+import com.personal.camtwin.vision.Silhouette
+import com.personal.camtwin.vision.SilhouetteParams
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
 // Recuadros normalizados [0,1] respecto a la foto; se guardan como floats planos para sobrevivir a la rotación
@@ -83,15 +92,20 @@ private val RoiListSaver = listSaver<List<Rect>, Float>(
 
 private const val MIN_ROI_SIDE = 0.03f
 
+// Siluetas calculadas para unos recuadros y parámetros concretos, para no mezclar resultados viejos
+private class Extraction(val rects: List<Rect>, val params: SilhouetteParams, val silhouettes: List<Silhouette?>)
+
+fun List<Rect>.toRois() = mapIndexed { i, r -> Roi(i, r.left, r.top, r.right, r.bottom) }
+
 @Composable
-fun ReferenceSetupScreen(onContinue: (Uri, List<Rect>) -> Unit, modifier: Modifier = Modifier) {
+fun ReferenceSetupScreen(onContinue: (CameraSession) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var uri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var rois by rememberSaveable(stateSaver = RoiListSaver) { mutableStateOf(emptyList()) }
     var selected by rememberSaveable { mutableIntStateOf(-1) }
-    // Sin lógica todavía: la extracción de siluetas la conectará back
-    val sensitivity = rememberSliderState(value = 0.5f)
-    val smoothing = rememberSliderState(value = 0.5f)
+    var sensitivity by rememberSaveable { mutableFloatStateOf(0.5f) }
+    var smoothing by rememberSaveable { mutableFloatStateOf(0.5f) }
+    val params = SilhouetteParams.fromSliders(sensitivity, smoothing)
 
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { picked ->
         if (picked != null) {
@@ -102,9 +116,24 @@ fun ReferenceSetupScreen(onContinue: (Uri, List<Rect>) -> Unit, modifier: Modifi
     }
     val pickPhoto = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
 
-    val image by produceState<Result<ImageBitmap>?>(null, uri) {
+    val image by produceState<Result<Bitmap>?>(null, uri) {
         value = uri?.let { u -> withContext(Dispatchers.IO) { runCatching { decodeReference(context, u) } } }
     }
+    val bitmap = image?.getOrNull()
+    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+
+    var extraction by remember { mutableStateOf<Extraction?>(null) }
+    LaunchedEffect(bitmap) {
+        extraction = null
+        if (bitmap == null) return@LaunchedEffect
+        snapshotFlow { rois to SilhouetteParams.fromSliders(sensitivity, smoothing) }.collectLatest { (rects, p) ->
+            // Pausa corta: al arrastrar el slider solo se calcula el último valor
+            delay(60)
+            extraction = Extraction(rects, p, withContext(Dispatchers.Default) { ReferenceSilhouettes.extract(bitmap, rects.toRois(), p) })
+        }
+    }
+    val current = extraction?.takeIf { it.rects == rois && it.params == params }
+    val missingSilhouette = current != null && current.silhouettes.any { it == null }
 
     Scaffold(
         modifier = modifier,
@@ -121,8 +150,8 @@ fun ReferenceSetupScreen(onContinue: (Uri, List<Rect>) -> Unit, modifier: Modifi
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (uri != null) {
-                        LabeledSlider(stringResource(R.string.setup_sensitivity), sensitivity)
-                        LabeledSlider(stringResource(R.string.setup_smoothing), smoothing)
+                        LabeledSlider(stringResource(R.string.setup_sensitivity), sensitivity) { sensitivity = it }
+                        LabeledSlider(stringResource(R.string.setup_smoothing), smoothing) { smoothing = it }
                     }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -155,8 +184,13 @@ fun ReferenceSetupScreen(onContinue: (Uri, List<Rect>) -> Unit, modifier: Modifi
                                 )
                             }
                             BubbleButton(
-                                onClick = { uri?.let { onContinue(it, rois.toList()) } },
-                                enabled = rois.isNotEmpty(),
+                                onClick = {
+                                    if (bitmap != null && current != null) {
+                                        onContinue(CameraSession(bitmap, rois.toRois(), current.silhouettes, current.params))
+                                    }
+                                },
+                                // Sin silueta en algún recuadro la cuenta nunca arrancaría
+                                enabled = rois.isNotEmpty() && current != null && !missingSilhouette,
                                 modifier = Modifier.weight(1f),
                             ) { Text(stringResource(R.string.setup_continue)) }
                         }
@@ -177,16 +211,19 @@ fun ReferenceSetupScreen(onContinue: (Uri, List<Rect>) -> Unit, modifier: Modifi
                 text = when {
                     uri == null -> stringResource(R.string.setup_hint_pick)
                     result?.isFailure == true -> stringResource(R.string.setup_load_error)
+                    missingSilhouette -> stringResource(R.string.setup_missing_silhouette)
                     else -> stringResource(R.string.setup_hint_draw)
                 },
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                result?.getOrNull()?.let { bitmap ->
+                imageBitmap?.let { img ->
                     RoiEditor(
-                        image = bitmap,
+                        image = img,
                         rois = rois,
+                        // Mientras recalcula se mantienen los contornos anteriores si los recuadros no cambiaron
+                        outlines = extraction?.takeIf { it.rects == rois }?.silhouettes?.map { it?.outline }.orEmpty(),
                         selected = selected,
                         onRoisChange = { rois = it },
                         onSelect = { selected = it },
@@ -198,10 +235,12 @@ fun ReferenceSetupScreen(onContinue: (Uri, List<Rect>) -> Unit, modifier: Modifi
 }
 
 @Composable
-private fun LabeledSlider(label: String, state: SliderState) {
+private fun LabeledSlider(label: String, value: Float, onValueChange: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(104.dp))
-        Slider(state = state, onValueChange = { state.value = it }, modifier = Modifier.weight(1f))
+        // El valor guardado solo siembra el estado; tras rotar se recrea desde rememberSaveable
+        val state = rememberSliderState(value = value)
+        Slider(state = state, onValueChange = { state.value = it; onValueChange(it) }, modifier = Modifier.weight(1f))
     }
 }
 
@@ -213,6 +252,7 @@ fun RoiEditor(
     onRoisChange: (List<Rect>) -> Unit,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    outlines: List<FloatArray?> = emptyList(),
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val labelColor = MaterialTheme.colorScheme.onPrimary
@@ -260,6 +300,12 @@ fun RoiEditor(
             dstOffset = IntOffset(img.left.toInt(), img.top.toInt()),
             dstSize = IntSize(img.width.toInt(), img.height.toInt()),
         )
+        outlines.forEach { outline ->
+            if (outline == null) return@forEach
+            val path = outline.toPath(img)
+            drawPath(path, accent.copy(alpha = 0.3f))
+            drawPath(path, Color.White, style = Stroke(width = 2.dp.toPx()))
+        }
         rois.forEachIndexed { i, roi ->
             val r = img.denormalize(roi)
             val isSelected = i == selected
@@ -299,10 +345,20 @@ private fun Rect.denormalize(n: Rect) = Rect(
     left + n.right * width, top + n.bottom * height,
 )
 
+// outline: x,y intercalados normalizados a la foto o al visor; area es donde se dibuja
+fun FloatArray.toPath(area: Rect) = Path().apply {
+    for (i in 0 until size / 2) {
+        val x = area.left + this@toPath[2 * i] * area.width
+        val y = area.top + this@toPath[2 * i + 1] * area.height
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
 private const val MAX_SIDE = 2048
 
 // Reduce la foto para pantalla y aplica la orientación EXIF que BitmapFactory ignora
-private fun decodeReference(context: Context, uri: Uri): ImageBitmap {
+private fun decodeReference(context: Context, uri: Uri): Bitmap {
     val resolver = context.contentResolver
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     resolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -324,14 +380,13 @@ private fun decodeReference(context: Context, uri: Uri): ImageBitmap {
         ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.setRotate(90f); matrix.postScale(-1f, 1f) }
         ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.setRotate(-90f); matrix.postScale(-1f, 1f) }
     }
-    val oriented = if (matrix.isIdentity) raw else Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
-    return oriented.asImageBitmap()
+    return if (matrix.isIdentity) raw else Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFF0E0F13, widthDp = 360, heightDp = 720)
 @Composable
 private fun ReferenceSetupScreenPreview() {
-    CamTwinTheme { ReferenceSetupScreen(onContinue = { _, _ -> }) }
+    CamTwinTheme { ReferenceSetupScreen(onContinue = {}) }
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFF0E0F13, widthDp = 360, heightDp = 480)

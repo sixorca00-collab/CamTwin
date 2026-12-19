@@ -18,4 +18,24 @@
     <string name="similarity_counting">contando</string>
     <string name="similarity_description">Similitud %1$d %%, %2$s</string>
     <string name="countdown_description">Foto en %1$d</string>
+
+    <string name="setup_missing_silhouette">Algún recuadro no tiene silueta: ajusta la sensibilidad o el recuadro</string>
+
+    <string name="permission_title">CamTwin necesita la cámara</string>
+    <string name="permission_body">La cámara se usa para comparar tu pose con la foto de referencia. Todo se procesa en el teléfono, nada sale de él.</string>
+    <string name="permission_grant">Permitir cámara</string>
+    <string name="permission_settings">Abrir ajustes</string>
+
+    <string name="camera_back">Volver a la foto de referencia</string>
+    <string name="camera_switch">Cambiar cámara</string>
+    <string name="camera_duration">Cuenta</string>
+    <string name="camera_duration_option">%1$d s</string>
+    <string name="camera_background_capture">Fondo vacío</string>
+    <string name="camera_background_clear">Quitar fondo</string>
+    <string name="camera_viewfinder_description">Visor de cámara con %1$d siluetas guía</string>
+    <string name="camera_captured">Foto capturada (%1$d en esta sesión)</string>
+    <string name="camera_capture_error">No se pudo tomar la foto</string>
+    <string name="camera_memory_title">Memoria llena</string>
+    <string name="camera_memory_body">No queda memoria para otra foto. Descarga o descarta fotos antes de seguir.</string>
+    <string name="camera_memory_ok">Entendido</string>
 </resources>

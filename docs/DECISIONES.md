@@ -113,3 +113,33 @@ Registro breve de decisiones de diseño. Una entrada por decisión.
 - **Decisión:** el porcentaje que se muestra por recuadro se trunca, no se redondea.
 - **Descartado:** redondear.
 - **Motivo:** con 0.796 se vería 80 % en rojo; truncado se ve 79 % y cuadra con el color.
+
+## 2026-12-18 — Polaridad automática del umbral
+
+- **Decisión:** si más del 50 % del borde del ROI sale como primer plano tras umbralizar, se invierte la binaria.
+- **Descartado:** un botón manual para invertir.
+- **Motivo:** el usuario prefirió que funcione solo con sujetos claros sobre fondo oscuro, sin un control más.
+
+## 2026-12-18 — Mapeo de los sliders
+
+- **Decisión:** sensibilidad en el centro = Otsu; fuera del centro, umbral manual lineal 0–255. Suavizado = kernel de cierre de 1 a 9 px.
+- **Descartado:** exponer el umbral y el kernel en crudo.
+- **Motivo:** el centro da un buen valor por defecto sin tocar nada. Valores provisionales hasta probar en dispositivo.
+
+## 2026-12-18 — Visor con la proporción de la referencia
+
+- **Decisión:** el visor de cámara toma la proporción de la foto de referencia.
+- **Descartado:** visor a pantalla completa.
+- **Motivo:** los ROIs están normalizados a la foto; con otra proporción se deformarían y no caerían donde se dibujaron.
+
+## 2026-12-18 — Un frame fallido no cierra la app
+
+- **Decisión:** si OpenCV lanza en un frame, se registra y ese frame puntúa 0 en todos los ROIs. Lo mismo para fallos de captura o al abrir la cámara.
+- **Descartado:** dejar que la excepción se propague.
+- **Motivo:** un cierre borra todas las fotos que solo están en RAM.
+
+## 2026-12-18 — Sesión en ViewModel
+
+- **Decisión:** la referencia, las siluetas y las fotos capturadas viven en un `ViewModel`.
+- **Descartado:** `rememberSaveable`.
+- **Motivo:** un Bitmap y varios JPEG no caben en un Bundle; así girar el teléfono no pierde fotos.
