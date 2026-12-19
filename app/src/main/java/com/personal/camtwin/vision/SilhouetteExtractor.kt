@@ -30,6 +30,16 @@ object SilhouetteExtractor {
     // Devuelve un Mat nuevo (rotado, espejado y a 320 px de ancho) que el llamador debe liberar
     fun prepare(rgba: Mat, rotationDegrees: Int, mirror: Boolean): Mat {
         val out = Mat()
+        try {
+            transform(rgba, out, rotationDegrees, mirror)
+        } catch (e: Throwable) {
+            out.release()
+            throw e
+        }
+        return out
+    }
+
+    private fun transform(rgba: Mat, out: Mat, rotationDegrees: Int, mirror: Boolean) {
         when (rotationDegrees) {
             90 -> Core.rotate(rgba, out, Core.ROTATE_90_CLOCKWISE)
             180 -> Core.rotate(rgba, out, Core.ROTATE_180)
@@ -41,7 +51,6 @@ object SilhouetteExtractor {
             val h = Math.round(out.rows().toDouble() * BASE_WIDTH / out.cols()).toDouble()
             Imgproc.resize(out, out, Size(BASE_WIDTH.toDouble(), h), 0.0, 0.0, Imgproc.INTER_AREA)
         }
-        return out
     }
 
     // Polaridad automática: si más de la mitad del marco de 1 px es primer plano, el sujeto es el claro
