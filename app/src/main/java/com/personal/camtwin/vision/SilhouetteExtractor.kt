@@ -44,6 +44,17 @@ object SilhouetteExtractor {
         return out
     }
 
+    // Polaridad automática: si más de la mitad del marco de 1 px es primer plano, el sujeto es el claro
+    fun borderIsForeground(binary: ByteArray, width: Int, height: Int): Boolean {
+        require(binary.size == width * height)
+        if (width < 2 || height < 2) return false
+        var on = 0
+        fun at(x: Int, y: Int) { if (binary[y * width + x] != 0.toByte()) on++ }
+        for (x in 0 until width) { at(x, 0); at(x, height - 1) }
+        for (y in 1 until height - 1) { at(0, y); at(width - 1, y) }
+        return on * 2 > 2 * (width + height) - 4
+    }
+
     // frame y background deben venir de prepare(); null si no hay contorno > 10 % del ROI
     fun extract(frame: Mat, roi: Roi, params: SilhouetteParams, background: Mat? = null): Silhouette? {
         val rect = roi.toRect(frame.cols(), frame.rows())
@@ -73,6 +84,9 @@ object SilhouetteExtractor {
             } else {
                 // Umbral de Otsu o manual, sujeto oscuro sobre fondo claro
                 Imgproc.threshold(blurred, binary, thresh, 255.0, Imgproc.THRESH_BINARY_INV or otsu)
+                val pixels = ByteArray(rect.width * rect.height)
+                binary.get(0, 0, pixels)
+                if (borderIsForeground(pixels, rect.width, rect.height)) Core.bitwise_not(binary, binary)
             }
 
             // Cierre morfológico para rellenar huecos
