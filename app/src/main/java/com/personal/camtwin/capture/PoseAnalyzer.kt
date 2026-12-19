@@ -1,5 +1,6 @@
 package com.personal.camtwin.capture
 
+import android.util.Log
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.personal.camtwin.vision.PoseComparator
@@ -58,18 +59,29 @@ class PoseAnalyzer(
     override fun analyze(image: ImageProxy) {
         try {
             if (released) return
-            val frame = image.toPreparedMat(mirror)
-            try {
-                applyBackgroundCommand(frame)
-                val bg = background
-                val cams = rois.map { SilhouetteExtractor.extract(frame, it, params, bg) }
-                _outlines.value = cams.map { it?.outline }
-                machine.onFrame(rois.indices.associate { rois[it].id to PoseComparator.score(reference[it], cams[it]) })
-            } finally {
-                frame.release()
+            val scores = try {
+                scoreFrame(image)
+            } catch (e: Exception) {
+                // Una excepción aquí cerraría la app y borraría las fotos en RAM; el frame cuenta como pose perdida
+                Log.w("CamTwin", "frame descartado", e)
+                rois.associate { it.id to 0.0 }
             }
+            machine.onFrame(scores)
         } finally {
             image.close()
+        }
+    }
+
+    private fun scoreFrame(image: ImageProxy): Map<Int, Double> {
+        val frame = image.toPreparedMat(mirror)
+        try {
+            applyBackgroundCommand(frame)
+            val bg = background
+            val cams = rois.map { SilhouetteExtractor.extract(frame, it, params, bg) }
+            _outlines.value = cams.map { it?.outline }
+            return rois.indices.associate { rois[it].id to PoseComparator.score(reference[it], cams[it]) }
+        } finally {
+            frame.release()
         }
     }
 
